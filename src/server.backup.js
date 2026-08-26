@@ -1,0 +1,13 @@
+const express=require("express"),cors=require("cors"),helmet=require("helmet"),{v4:uuid}=require("uuid"),path=require("path");
+const app=express(); app.use(helmet({contentSecurityPolicy:false})); app.use(cors()); app.use(express.json()); app.use(express.static(path.join(__dirname,"../public")));
+const users=new Map(),txs=new Map();
+const ok=(res,data)=>res.json({success:true,data});
+app.get("/api/health",(q,r)=>ok(r,{service:"Zunio SharpPay",mode:"sandbox",realMoneyEnabled:false}));
+app.post("/api/auth/register",(q,r)=>{let {fullName,phone,email}=q.body||{};if(!fullName||!phone)return r.status(400).json({success:false,error:"fullName and phone required"});let id=uuid(),u={id,fullName,phone,email:email||null,balanceKobo:0,kycStatus:"pending",createdAt:new Date().toISOString()};users.set(id,u);ok(r,{userId:id,user:u})});
+app.get("/api/users/:id",(q,r)=>{let u=users.get(q.params.id);if(!u)return r.status(404).json({success:false,error:"User not found"});ok(r,u)});
+app.post("/api/transactions/quote",(q,r)=>{let a=Number(q.body?.amountNaira);if(!a||a<1)return r.status(400).json({success:false,error:"Valid amount required"});let f=a<=5000?10:a<=50000?25:50;ok(r,{amountNaira:a,feeNaira:f,totalNaira:a+f,currency:"NGN",mode:"sandbox"})});
+app.post("/api/transfers",(q,r)=>{let {senderUserId,bankCode,accountNumber,accountName,amountNaira,narration}=q.body||{},u=users.get(senderUserId),a=Number(amountNaira);if(!u)return r.status(404).json({success:false,error:"Sender not found"});if(!bankCode||!accountNumber||!accountName||!a||a<1)return r.status(400).json({success:false,error:"Complete recipient and amount details required"});let t={id:uuid(),reference:"ZSP-"+Date.now(),senderUserId,recipient:{bankCode,accountNumber,accountName},amountNaira:a,narration:narration||"",status:"sandbox_pending",createdAt:new Date().toISOString()};txs.set(t.id,t);ok(r,t)});
+app.get("/api/users/:id/transactions",(q,r)=>ok(r,[...txs.values()].filter(t=>t.senderUserId===q.params.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))));
+app.post("/api/webhooks/provider",(q,r)=>{console.log("Webhook:",q.body);ok(r,{received:true})});
+app.use((q,r)=>r.sendFile(path.join(__dirname,"../public/index.html")));
+app.listen(process.env.PORT||3000,()=>console.log("Zunio SharpPay running on http://localhost:"+(process.env.PORT||3000)));

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zunio SharpPay — Dashboard</title><link rel="stylesheet" href="styles.css">
+<style>
+.app{max-width:1180px;margin:auto;padding:30px 5%}.dashnav{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px}.grid{display:grid;grid-template-columns:1.4fr .8fr;gap:18px}.card{background:#fff;border:1px solid #ebe8f2;border-radius:22px;padding:22px}.purple{background:linear-gradient(145deg,#5d2be5,#32158b);color:#fff}.big{font-size:42px;font-weight:900;margin:8px 0 22px}.actions{display:flex;gap:10px;flex-wrap:wrap}.actions button,.btn{border:0;border-radius:13px;padding:13px 18px;font-weight:800;cursor:pointer}.actions button{background:#fff;color:#4b20c8}.btn{background:#5527d8;color:#fff}.muted{color:#777}.tx{display:flex;justify-content:space-between;padding:15px 0;border-bottom:1px solid #eee}.form{display:grid;gap:10px}.form input{padding:13px;border:1px solid #ddd9e6;border-radius:11px}.modal{display:none;position:fixed;inset:0;background:#0007;align-items:center;justify-content:center;padding:20px}.modal .card{width:min(500px,100%)}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header class="nav"><a class="brand" href="index.html"><span>Z</span> ZUNIO <b>SHARPPAY</b></a><div><a href="index.html">Website</a></div></header>
+<main class="app">
+<div class="dashnav"><div><h1 style="margin:0">Good morning, Uba 👋</h1><p class="muted">Your Zunio SharpPay dashboard</p></div><button class="btn" onclick="alert('Demo profile — KYC will be connected in the production backend.')">Profile</button></div>
+<div class="grid">
+<section>
+<div class="card purple"><div>Available balance</div><div class="big">₦<span id="balance">0.00</span></div><div class="actions"><button onclick="openSend()">Send Money</button><button onclick="alert('Demo receive screen — virtual account integration comes next.')">Receive</button></div></div>
+<div class="card" style="margin-top:18px"><h2>Recent transactions</h2><div id="txs"><p class="muted">No transactions yet.</p></div></div>
+</section>
+<aside>
+<div class="card"><h3>Your Zunio Account</h3><p class="muted">Account number</p><h2>0123 4567 89</h2><p style="color:#16804b;font-weight:700">✓ Verified (demo)</p><hr><p class="muted">Provider</p><strong>Zunio SharpPay</strong></div>
+<div class="card" style="margin-top:18px"><h3>Quick actions</h3><div class="actions"><button class="btn" onclick="alert('Airtime module coming next')">Airtime</button><button class="btn" onclick="alert('Bills module coming next')">Bills</button><button class="btn" onclick="alert('Bank list module coming next')">Banks</button></div></div>
+</aside>
+</div></main>
+<div class="modal" id="sendModal"><div class="card"><h2>Send money</h2><form class="form" onsubmit="sendDemo(event)"><input id="bank" placeholder="Bank code (demo)" required><input id="acct" placeholder="Account number" required><input id="name" placeholder="Recipient name" required><input id="amount" type="number" min="1" placeholder="Amount (₦)" required><input id="note" placeholder="Narration"><button class="btn" type="submit">Confirm demo transfer</button><button type="button" class="btn" style="background:#eee;color:#222" onclick="closeSend()">Cancel</button></form></div></div>
+<script>
+const API = localStorage.getItem('zunio_api') || 'http://localhost:3000';
+let demoUserId = localStorage.getItem('zunio_user_id');
+async function ensureUser(){
+ if(demoUserId) return;
+ const r=await fetch(API+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fullName:'Uba',phone:'+2348000000000',email:'demo@zunio.local'})});
+ const j=await r.json(); if(j.success){demoUserId=j.data.userId;localStorage.setItem('zunio_user_id',demoUserId)}
+}
+async function loadTx(){
+ try{const r=await fetch(API+'/api/users/'+demoUserId+'/transactions');const j=await r.json();if(j.success&&j.data.length){document.getElementById('txs').innerHTML=j.data.map(t=>`<div class="tx"><span>To ${t.recipient.accountName}<br><small>${t.reference}</small></span><strong>₦${Number(t.amountNaira).toLocaleString()}</strong></div>`).join('')}}catch(e){}
+}
+function openSend(){document.getElementById('sendModal').style.display='flex'} function closeSend(){document.getElementById('sendModal').style.display='none'}
+async function sendDemo(e){e.preventDefault();const body={senderUserId:demoUserId,bankCode:bank.value,accountNumber:acct.value,accountName:name.value,amountNaira:Number(amount.value),narration:note.value};const r=await fetch(API+'/api/transfers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(j.success){alert('Demo transfer created: '+j.data.reference);closeSend();loadTx()}else alert(j.error||'Transfer failed')}
+ensureUser().then(loadTx);
+</script></body></html>

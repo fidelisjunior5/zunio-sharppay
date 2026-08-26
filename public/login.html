@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in — Zunio SharpPay</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<main>
+<a class="brand" href="index.html">ZUNIO <b>SHARPPAY</b></a>
+<div class="card">
+<h1>Welcome back</h1>
+<p>Log in to your Zunio SharpPay account.</p>
+
+<form id="loginForm">
+
+<label>Phone number</label>
+<input id="phone" type="tel" placeholder="+234 800 000 0000" required>
+
+<label>Password</label>
+<input id="password" type="password" placeholder="••••••••" required>
+
+<button type="submit">Log in</button>
+
+</form>
+
+<p id="message"></p>
+
+<small>Don't have an account? <a href="signup.html">Create one</a></small>
+</div>
+</main>
+
+<script>
+document.getElementById("loginForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const message = document.getElementById("message");
+    message.textContent = "Logging in...";
+
+    try {
+        const response = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                phone: document.getElementById("phone").value.trim(),
+                password: document.getElementById("password").value
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || "Login failed");
+        }
+
+        localStorage.setItem("zunioUser", JSON.stringify(result.data.user));
+        localStorage.setItem("zunioUserId", result.data.userId);
+
+        message.textContent = "Login successful!";
+
+        setTimeout(() => {
+            window.location.href = "dashboard.html";
+        }, 700);
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+</script>
+
+</body>
+</html>

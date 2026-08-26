@@ -1,0 +1,25 @@
+{
+  "users": [
+    {
+      "id": "590f026c-81ff-4007-a82f-f0af604d43db",
+      "fullName": "Fidelis Junior uba",
+      "phone": "+2349031915103",
+      "email": "juniorubafidelis@gmail.com",
+      "passwordHash": "$2b$12$B/nhwA.6Rk820Z9MncG7U.8lvwxaAXM96pqteIy/UyFatC2cZnULC",
+      "balanceKobo": 0,
+      "kycStatus": "pending",
+      "createdAt": "2026-08-26T15:00:43.595Z"
+    },
+    {
+      "id": "056bb411-f03f-4e7c-bc31-7848a5315505",
+      "fullName": "Fidelis Junior uba",
+      "phone": "08123990157",
+      "email": "ubanaigbo743@gmail.com",
+      "passwordHash": "$2b$12$yajGKZDkI4vyOjsaFrGw5usCrdfdcsb2DxD6NcqqbQGDuJjfWf3.a",
+      "balanceKobo": 0,
+      "kycStatus": "pending",
+      "createdAt": "2026-08-26T15:16:34.052Z"
+    }
+  ],
+  "transactions": []
+}

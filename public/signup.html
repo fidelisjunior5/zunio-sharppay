@@ -1,0 +1,86 @@
+
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Create account — Zunio SharpPay</title>
+<link rel="stylesheet" href="auth.css">
+</head>
+<body>
+<main>
+<a class="brand" href="index.html">ZUNIO <b>SHARPPAY</b></a>
+
+<div class="card">
+<h1>Create your account</h1>
+<p>Create your Zunio SharpPay account.</p>
+
+<form id="signupForm">
+
+<label>Full name</label>
+<input id="fullName" type="text" placeholder="Your full name" required>
+
+<label>Phone number</label>
+<input id="phone" type="tel" placeholder="+234 800 000 0000" required>
+
+<label>Email</label>
+<input id="email" type="email" placeholder="you@example.com" required>
+
+<label>Password</label>
+<input id="password" type="password" placeholder="Create a password" minlength="6" required>
+
+<button type="submit">Create account</button>
+
+</form>
+
+<p id="message"></p>
+
+<small>
+Already have an account?
+<a href="login.html">Log in</a>
+</small>
+
+</div>
+</main>
+
+<script>
+document.getElementById("signupForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const message = document.getElementById("message");
+    message.textContent = "Creating your account...";
+
+    try {
+        const response = await fetch("/api/auth/register", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                fullName: document.getElementById("fullName").value,
+                phone: document.getElementById("phone").value,
+                email: document.getElementById("email").value,
+                password: document.getElementById("password").value
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Account creation failed");
+        }
+
+        message.textContent = "Account created successfully!";
+
+        setTimeout(() => {
+            window.location.href = "login.html";
+        }, 1000);
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+</script>
+
+</body>
+</html>
