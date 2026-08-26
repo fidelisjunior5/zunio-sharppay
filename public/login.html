@@ -57,7 +57,7 @@ document.getElementById("loginForm").addEventListener("submit", async function(e
         }
 
         localStorage.setItem("zunioUser", JSON.stringify(result.data.user));
-        localStorage.setItem("zunioUserId", result.data.userId);
+        localStorage.setItem("zunio_user_id", result.data.userId);
 
         message.textContent = "Login successful!";
 
