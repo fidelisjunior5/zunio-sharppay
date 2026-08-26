@@ -1,3 +1,4 @@
+const bcrypt=require("bcryptjs");
 const express=require("express"),cors=require("cors"),helmet=require("helmet"),{v4:uuid}=require("uuid"),path=require("path");
 const app=express(); app.use(helmet({contentSecurityPolicy:false})); app.use(cors()); app.use(express.json()); app.use(express.static(path.join(__dirname,"../public")));
 const users=new Map(),txs=new Map();
