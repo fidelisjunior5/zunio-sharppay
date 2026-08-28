@@ -1,1 +1,7 @@
 node_modules/
+zunio-data.json
+data/
+.env
+*.backup
+*.backup2
+*.before-*

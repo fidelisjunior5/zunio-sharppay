@@ -1,24 +1,363 @@
+
+const fs=require("fs");
+const express=require("express");
+const cors=require("cors");
+const helmet=require("helmet");
+const {v4:uuid}=require("uuid");
+const path=require("path");
 const bcrypt=require("bcryptjs");
-const express=require("express"),cors=require("cors"),helmet=require("helmet"),{v4:uuid}=require("uuid"),path=require("path");
-const app=express(); app.use(helmet({contentSecurityPolicy:false})); app.use(cors()); app.use(express.json()); app.use(express.static(path.join(__dirname,"../public")));
-const users=new Map(),txs=new Map();
-const ok=(res,data)=>res.json({success:true,data});
-app.get("/api/health",(q,r)=>ok(r,{service:"Zunio SharpPay",mode:"sandbox",realMoneyEnabled:false}));
-app.post("/api/auth/register",async(q,r)=>{let {fullName,phone,email,password}=q.body||{};if(!fullName||!phone||!password)return r.status(400).json({success:false,error:"fullName, phone and password required"});let id=uuid(),u={id,fullName,phone,email:email||null,passwordHash:await bcrypt.hash(password,10),balanceKobo:0,kycStatus:"pending",createdAt:new Date().toISOString()};users.set(id,u);ok(r,{userId:id,user:u})});
-app.post("/api/auth/login",async(q,r)=>{
-let {phone,password}=q.body||{};
-if(!phone||!password)return r.status(400).json({success:false,error:"Phone number and password are required"});
-let u=[...users.values()].find(x=>x.phone===phone);
-if(!u)return r.status(401).json({success:false,error:"Invalid phone number or password"});
-let valid=await bcrypt.compare(password,u.passwordHash||"");
-if(!valid)return r.status(401).json({success:false,error:"Invalid phone number or password"});
-ok(r,{userId:u.id,user:{id:u.id,fullName:u.fullName,phone:u.phone,email:u.email,balanceKobo:u.balanceKobo,kycStatus:u.kycStatus,createdAt:u.createdAt}});
+
+const app=express();
+const PORT=process.env.PORT||3000;
+const DATA_FILE=path.join(__dirname,"../data/db.json");
+
+app.use(helmet({contentSecurityPolicy:false}));
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.join(__dirname,"../public")));
+
+function loadDB(){
+  try{
+    if(!fs.existsSync(DATA_FILE)){
+      fs.mkdirSync(path.dirname(DATA_FILE),{recursive:true});
+      fs.writeFileSync(DATA_FILE,JSON.stringify({
+        users:[],
+        transactions:[]
+      },null,2));
+    }
+
+    return JSON.parse(fs.readFileSync(DATA_FILE,"utf8"));
+  }catch(error){
+    console.error("Database load error:",error);
+    return {users:[],transactions:[]};
+  }
+}
+
+function saveDB(db){
+  fs.writeFileSync(DATA_FILE,JSON.stringify(db,null,2));
+}
+
+function ok(res,data){
+  return res.json({
+    success:true,
+    data
+  });
+}
+
+function publicUser(user){
+  return {
+    id:user.id,
+    fullName:user.fullName,
+    phone:user.phone,
+    email:user.email,
+    balanceKobo:user.balanceKobo,
+    kycStatus:user.kycStatus,
+    createdAt:user.createdAt
+  };
+}
+
+app.get("/api/health",(q,r)=>{
+  ok(r,{
+    service:"Zunio SharpPay",
+    mode:"account-development",
+    realMoneyEnabled:false,
+    database:"persistent-json"
+  });
 });
-app.get("/api/users/:id",(q,r)=>{let u=users.get(q.params.id);if(!u)return r.status(404).json({success:false,error:"User not found"});ok(r,u)});
-app.post("/api/transactions/quote",(q,r)=>{let a=Number(q.body?.amountNaira);if(!a||a<1)return r.status(400).json({success:false,error:"Valid amount required"});let f=a<=5000?10:a<=50000?25:50;ok(r,{amountNaira:a,feeNaira:f,totalNaira:a+f,currency:"NGN",mode:"sandbox"})});
-app.post("/api/fund",async(q,r)=>{let {userId,amountNaira}=q.body||{},a=Number(amountNaira),u=users.get(userId);if(!u)return r.status(404).json({success:false,error:"User not found"});if(!a||a<100)return r.status(400).json({success:false,error:"Minimum funding amount is ₦100"});u.balanceKobo+=Math.round(a*100);let t={id:uuid(),reference:"ZSP-FUND-"+Date.now(),type:"funding",userId,amountNaira:a,status:"sandbox_completed",createdAt:new Date().toISOString()};txs.set(t.id,t);ok(r,{balanceKobo:u.balanceKobo,transaction:t})});
-app.post("/api/transfers",(q,r)=>{let {senderUserId,bankCode,accountNumber,accountName,amountNaira,narration}=q.body||{},u=users.get(senderUserId),a=Number(amountNaira);if(!u)return r.status(404).json({success:false,error:"Sender not found"});if(!bankCode||!accountNumber||!accountName||!a||a<1)return r.status(400).json({success:false,error:"Complete recipient and amount details required"});let t={id:uuid(),reference:"ZSP-"+Date.now(),senderUserId,recipient:{bankCode,accountNumber,accountName},amountNaira:a,narration:narration||"",status:"sandbox_pending",createdAt:new Date().toISOString()};txs.set(t.id,t);ok(r,t)});
-app.get("/api/users/:id/transactions",(q,r)=>ok(r,[...txs.values()].filter(t=>t.senderUserId===q.params.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))));
-app.post("/api/webhooks/provider",(q,r)=>{console.log("Webhook:",q.body);ok(r,{received:true})});
-app.use((q,r)=>r.sendFile(path.join(__dirname,"../public/index.html")));
-app.listen(process.env.PORT||3000,()=>console.log("Zunio SharpPay running on http://localhost:"+(process.env.PORT||3000)));
+
+app.post("/api/auth/register",async(q,r)=>{
+  const {
+    fullName,
+    phone,
+    email,
+    password
+  }=q.body||{};
+
+  if(!fullName||!phone||!password){
+    return r.status(400).json({
+      success:false,
+      error:"Full name, phone number and password are required"
+    });
+  }
+
+  if(password.length<8){
+    return r.status(400).json({
+      success:false,
+      error:"Password must be at least 8 characters"
+    });
+  }
+
+  const db=loadDB();
+
+  const existingPhone=db.users.find(
+    u=>u.phone===phone
+  );
+
+  if(existingPhone){
+    return r.status(409).json({
+      success:false,
+      error:"Phone number is already registered"
+    });
+  }
+
+  if(email){
+    const existingEmail=db.users.find(
+      u=>u.email&&u.email.toLowerCase()===email.toLowerCase()
+    );
+
+    if(existingEmail){
+      return r.status(409).json({
+        success:false,
+        error:"Email address is already registered"
+      });
+    }
+  }
+
+  const user={
+    id:uuid(),
+    fullName:fullName.trim(),
+    phone:phone.trim(),
+    email:email?email.trim().toLowerCase():null,
+    passwordHash:await bcrypt.hash(password,12),
+    balanceKobo:0,
+    kycStatus:"pending",
+    createdAt:new Date().toISOString()
+  };
+
+  db.users.push(user);
+  saveDB(db);
+
+  return ok(r,{
+    userId:user.id,
+    user:publicUser(user)
+  });
+});
+
+app.post("/api/auth/login",async(q,r)=>{
+  const {
+    phone,
+    password
+  }=q.body||{};
+
+  if(!phone||!password){
+    return r.status(400).json({
+      success:false,
+      error:"Phone number and password are required"
+    });
+  }
+
+  const db=loadDB();
+
+  const user=db.users.find(
+    u=>u.phone===phone.trim()
+  );
+
+  if(!user){
+    return r.status(401).json({
+      success:false,
+      error:"Invalid phone number or password"
+    });
+  }
+
+  const valid=await bcrypt.compare(
+    password,
+    user.passwordHash
+  );
+
+  if(!valid){
+    return r.status(401).json({
+      success:false,
+      error:"Invalid phone number or password"
+    });
+  }
+
+  return ok(r,{
+    userId:user.id,
+    user:publicUser(user)
+  });
+});
+
+app.get("/api/users/:id",(q,r)=>{
+  const db=loadDB();
+
+  const user=db.users.find(
+    u=>u.id===q.params.id
+  );
+
+  if(!user){
+    return r.status(404).json({
+      success:false,
+      error:"User not found"
+    });
+  }
+
+  return ok(r,publicUser(user));
+});
+
+app.get("/api/users/:id/transactions",(q,r)=>{
+  const db=loadDB();
+
+  const user=db.users.find(
+    u=>u.id===q.params.id
+  );
+
+  if(!user){
+    return r.status(404).json({
+      success:false,
+      error:"User not found"
+    });
+  }
+
+  const transactions=db.transactions
+    .filter(t=>t.userId===q.params.id)
+    .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+
+  return ok(r,transactions);
+});
+
+app.post("/api/transactions/quote",(q,r)=>{
+  const amount=Number(q.body?.amountNaira);
+
+  if(!amount||amount<1){
+    return r.status(400).json({
+      success:false,
+      error:"Valid amount required"
+    });
+  }
+
+  const fee=
+    amount<=5000?10:
+    amount<=50000?25:
+    50;
+
+  return ok(r,{
+    amountNaira:amount,
+    feeNaira:fee,
+    totalNaira:amount+fee,
+    currency:"NGN",
+    mode:"sandbox"
+  });
+});
+
+app.post("/api/fund",(q,r)=>{
+  const {userId,amountNaira}=q.body||{};
+  const amount=Number(amountNaira);
+  if(!userId||!amount)return r.status(400).json({success:false,error:"User and amount are required"});
+  if(amount<100||amount>1000000)return r.status(400).json({success:false,error:"Funding amount must be between ₦100 and ₦1,000,000"});
+  const db=loadDB();
+  const user=db.users.find(u=>u.id===userId);
+  if(!user)return r.status(404).json({success:false,error:"User not found"});
+  user.balanceKobo=Number(user.balanceKobo||0)+Math.round(amount*100);
+  const transaction={id:uuid(),userId:user.id,type:"funding",amountNaira:amount,status:"successful",reference:"FUND-"+uuid().slice(0,8).toUpperCase(),createdAt:new Date().toISOString()};
+  db.transactions.push(transaction);
+  saveDB(db);
+  return ok(r,{transaction,balanceKobo:user.balanceKobo});
+});
+
+app.post("/api/airtime/purchase",(q,r)=>{
+  const {
+    userId,
+    network,
+    phone,
+    amountNaira
+  }=q.body||{};
+
+  const amount=Number(amountNaira);
+
+  const networks=[
+    "MTN",
+    "Airtel",
+    "Glo",
+    "9mobile"
+  ];
+
+  if(!userId||!network||!phone||!amount){
+    return r.status(400).json({
+      success:false,
+      error:"User, network, phone number and amount are required"
+    });
+  }
+
+  if(!networks.includes(network)){
+    return r.status(400).json({
+      success:false,
+      error:"Unsupported network"
+    });
+  }
+
+  if(!/^[0-9]{10,11}$/.test(phone)){
+    return r.status(400).json({
+      success:false,
+      error:"Enter a valid Nigerian phone number"
+    });
+  }
+
+  if(amount<50||amount>50000){
+    return r.status(400).json({
+      success:false,
+      error:"Airtime amount must be between ₦50 and ₦50,000"
+    });
+  }
+
+  const db=loadDB();
+
+  const user=db.users.find(
+    u=>u.id===userId
+  );
+
+  if(!user){
+    return r.status(404).json({
+      success:false,
+      error:"User not found"
+    });
+  }
+
+  const balanceNaira=
+    Number(user.balanceKobo||0)/100;
+
+  if(balanceNaira<amount){
+    return r.status(400).json({
+      success:false,
+      error:"Insufficient balance"
+    });
+  }
+
+  user.balanceKobo-=Math.round(amount*100);
+
+  const transaction={
+    id:uuid(),
+    userId:user.id,
+    type:"airtime",
+    network,
+    phone,
+    amountNaira:amount,
+    status:"successful",
+    reference:"AIR-"+uuid().slice(0,8).toUpperCase(),
+    createdAt:new Date().toISOString()
+  };
+
+  db.transactions.push(transaction);
+
+  saveDB(db);
+
+  return ok(r,{
+    transaction,
+    balanceKobo:user.balanceKobo
+  });
+});
+
+app.use((q,r)=>{
+  r.sendFile(
+    path.join(__dirname,"../public/index.html")
+  );
+});
+
+app.listen(
+  PORT,
+  ()=>{
+    console.log(
+      "Zunio SharpPay running on http://localhost:"+PORT
+    );
+  }
+);
+

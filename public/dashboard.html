@@ -21,6 +21,7 @@
 .form{display:grid;gap:10px}
 .form input{padding:13px;border:1px solid #ddd9e6;border-radius:11px}
 .modal{display:none;position:fixed;inset:0;background:#0007;align-items:center;justify-content:center;padding:20px;z-index:10}
+.modal.show{display:flex}
 .modal .card{width:min(500px,100%)}
 .notice{padding:12px;border-radius:10px;background:#f3efff;margin-bottom:12px}
 @media(max-width:800px){.grid{grid-template-columns:1fr}}
@@ -84,7 +85,7 @@
 
 <div class="actions">
 <button class="btn" onclick="openFund()">Fund Account</button>
-<button class="btn" onclick="openSend()">Transfer</button>
+<button class="btn" onclick="openSend()">Transfer</button><button class="btn" onclick="openAirtime()">Airtime</button>
 </div>
 
 </div>
@@ -130,6 +131,79 @@ Cancel
 </div>
 </div>
 
+<!-- AIRTIME MODAL -->
+
+<div class="modal" id="airtimeModal">
+<div class="card">
+
+<h2>Buy Airtime</h2>
+
+<div class="notice">
+Sandbox mode — no real airtime will be delivered.
+</div>
+
+<form class="form" onsubmit="buyAirtime(event)">
+
+<label>Network</label>
+
+<select id="airtimeNetwork" required style="padding:13px;border:1px solid #ddd9e6;border-radius:11px">
+
+<option value="">Select network</option>
+<option value="MTN">MTN</option>
+<option value="Airtel">Airtel</option>
+<option value="Glo">Glo</option>
+<option value="9mobile">9mobile</option>
+
+</select>
+
+<input
+id="airtimePhone"
+type="tel"
+inputmode="numeric"
+placeholder="Phone number"
+maxlength="11"
+required>
+
+<label>Amount</label>
+
+<div class="actions">
+
+<button type="button" class="btn" onclick="setAirtimeAmount(100)">₦100</button>
+
+<button type="button" class="btn" onclick="setAirtimeAmount(200)">₦200</button>
+
+<button type="button" class="btn" onclick="setAirtimeAmount(500)">₦500</button>
+
+<button type="button" class="btn" onclick="setAirtimeAmount(1000)">₦1,000</button>
+
+<button type="button" class="btn" onclick="setAirtimeAmount(2000)">₦2,000</button>
+
+</div>
+
+<input
+id="airtimeAmount"
+type="number"
+min="50"
+max="50000"
+placeholder="Custom amount (₦)"
+required>
+
+<button class="btn" type="submit">
+Buy Airtime
+</button>
+
+<button
+type="button"
+class="btn"
+style="background:#eee;color:#222"
+onclick="closeAirtime()">
+Cancel
+</button>
+
+</form>
+
+</div>
+</div>
 <!-- SEND MODAL -->
 
 <div class="modal" id="sendModal">
@@ -176,9 +250,7 @@ Cancel
 
 <script>
 
-const API =
-localStorage.getItem('zunio_api') ||
-'https://zunio-sharppay.onrender.com';
+const API = window.location.origin;
 
 let userId =
 localStorage.getItem('zunio_user_id');
@@ -416,6 +488,43 @@ alert('Unable to connect to Zunio server.');
 
 }
 
+}
+
+
+function setAirtimeAmount(amount){
+  document.getElementById('airtimeAmount').value = amount;
+}
+async function buyAirtime(e){
+  e.preventDefault();
+  const network=document.getElementById("airtimeNetwork").value;
+  const phone=document.getElementById("airtimePhone").value.trim();
+  const amount=Number(document.getElementById("airtimeAmount").value);
+  if(!network || !phone || !amount){ alert("Please complete all airtime fields."); return; }
+  try{
+    const r=await fetch(API+"/api/airtime/purchase",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({userId,network,phone,amountNaira:amount})
+    });
+    const j=await r.json();
+    if(!j.success){ alert(j.error || "Airtime purchase failed."); return; }
+    alert("Airtime purchase successful!\nReference: "+j.data.transaction.reference);
+    document.querySelector("#airtimeModal form").reset();
+    closeAirtime();
+    await loadUser();
+    await loadTransactions();
+  }catch(err){
+    console.error(err);
+    alert("Unable to connect to Zunio server.");
+  }
+}
+
+function openAirtime(){
+  document.getElementById("airtimeModal").classList.add("show");
+}
+
+function closeAirtime(){
+  document.getElementById("airtimeModal").classList.remove("show");
 }
 
 function logout(){
