@@ -352,12 +352,15 @@ app.use((q,r)=>{
   );
 });
 
-app.listen(
-  PORT,
-  ()=>{
-    console.log(
-      "Zunio SharpPay running on http://localhost:"+PORT
-    );
-  }
-);
+if (require.main === module) {
+  app.listen(
+    PORT,
+    ()=>{
+      console.log(
+        "Zunio SharpPay running on http://localhost:"+PORT
+      );
+    }
+  );
+}
 
+module.exports = app;
